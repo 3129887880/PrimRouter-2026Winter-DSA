@@ -8,8 +8,8 @@
 		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.xjg</groupId>
-	<artifactId>PrimRouter</artifactId>
+	<groupId>com.guanfu</groupId>
+	<artifactId>primrouter</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>
