@@ -4,7 +4,8 @@ import com.guanfu.primrouter.util.Find;
 
 public abstract class Graph {
     
-    /* 约定对于计数器，计数器值等于计数个数，使用时需要先操作计数再修改内容才能正确修改 */
+    /* 约定对于计数器，计数器值等于计数个数，使用时需要先修改内容再操作计数才能正确修改
+        计数器值 = 已占用个数 = 下一次写入的下标 */
 
     // 节点：链式前向星边索引、节点是否激活、节点数计数器
     protected int[] head;
@@ -33,7 +34,7 @@ public abstract class Graph {
         }
 
         active = new boolean[head.length];
-        // 这里的边点初始化默认按照边是点的4倍来算，加上无向边双8向倍 最小是32
+        // 这里的边点初始化默认按照边是点的4倍来算，算上无向边双向为8倍 最小是32
         to = new int[maxEdgeNum];
         weight = new int[maxEdgeNum];
         nxt = new int[maxEdgeNum];
@@ -49,10 +50,9 @@ public abstract class Graph {
         return true;
     }
 
-    // 加边节点、<目标节点的位置， 该边权重>
+    // 新加入的节点、<新节点边连接的节点，该边权重>
     protected boolean isDataCorrect(int nodeId, Pair<Integer, Integer>[] edges){
         // 如果某节点被添加过 防御性编程 大概率没啥用
-
         if(active[nodeId]){
             return false;
         }
@@ -93,6 +93,7 @@ public abstract class Graph {
 
     // 加点需要先取空id再操作，子类会取空id存入哈希表方便根据节点名称查id，再进行处理
     // 单独写取空id函数，如果取不出来执行扩容再取一次
+    // 取id -> 加点 逻辑是在业务逻辑中进行的 分步操作
     protected boolean addNode(int nodeId, Pair<Integer, Integer>[] edges){
         
         // 数据校验正确再操作
@@ -110,7 +111,6 @@ public abstract class Graph {
             addEdge(nodeId, edges[i].first(), edges[i].second());
             addEdge(edges[i].first(), nodeId, edges[i].second());
         }
-        // nodeCount++;
         active[nodeId] = true;
         return true;
     }
