@@ -1,5 +1,7 @@
 package com.guanfu.primrouter.model;
 
+import com.guanfu.primrouter.util.Find;
+
 public abstract class Graph {
     
     /* 约定对于计数器，计数器值等于计数个数，使用时需要先操作计数再修改内容才能正确修改 */
@@ -47,16 +49,18 @@ public abstract class Graph {
         return true;
     }
 
+    // 加边节点、<目标节点的位置， 该边权重>
     protected boolean isDataCorrect(int nodeId, Pair<Integer, Integer>[] edges){
         // 如果某节点被添加过 防御性编程 大概率没啥用
+
         if(active[nodeId]){
             return false;
         }
 
         // 不会向不存在的点加边，也不会有自环
         for(int i = 0; i < edges.length; i++){
-            // 如果有不存在目标节点的边
-            if(edges[i].first() >= nodeCount || edges[i].first() < 0){
+            // 如果有不存在目标节点的边，freeid中的边得特别判断
+            if(edges[i].first() >= nodeCount || edges[i].first() < 0 || Find.find(freeId, freeIdCount, edges[i].first()) != -1){
                 return false;
             }
             // 如果有自环
@@ -68,16 +72,21 @@ public abstract class Graph {
         return true;
     }
 
+    // 发id 调用方需要id是否成功发出，除非空间不足不然发id一定发一个正确的id
     protected int getNewId(){
         int newId = -1;
         if(freeIdCount != 0){
             freeIdCount--;
             newId = freeId[freeIdCount];
         }else{
+            // 提前一格扩容，保持余量
             if(nodeCount + 2 > maxNodeNum){
-                /* 这里自动扩容 */
+                if(!exNode()){
+                    System.err.println("取新点失败，图顶点达到上限！");
+                    return -1;
+                }
             }
-            newId = nodeCount+1;
+            newId = nodeCount++;
         }
         return newId;
     }
@@ -90,13 +99,18 @@ public abstract class Graph {
         if(!isDataCorrect(nodeId, edges)){
             return false;
         }
-
+        while(edgeCount + edges.length*2 > maxEdgeNum){
+            if(!exEdge()){
+                System.err.println("加边失败，达到图边数量上限");
+                return false;
+            }
+        }
         for(int i = 0; i < edges.length; i++){
             // 双向加边
             addEdge(nodeId, edges[i].first(), edges[i].second());
             addEdge(edges[i].first(), nodeId, edges[i].second());
         }
-        nodeCount++;
+        // nodeCount++;
         active[nodeId] = true;
         return true;
     }
@@ -111,7 +125,7 @@ public abstract class Graph {
         for(int i = 0; i < newHead.length; i++){
             newHead[i] = -1;
         }
-        System.arraycopy(newHead, 0, newHead, 0, maxNodeNum);
+        System.arraycopy(head, 0, newHead, 0, maxNodeNum);
         head = newHead;
 
         boolean[] newActive = new boolean[newNodeNum];
