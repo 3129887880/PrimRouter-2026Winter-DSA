@@ -365,9 +365,11 @@ public abstract class Graph {
     /* 删除顶点函数 */
     protected boolean deleteNode(int aimNode){
         // 删除点放进空置序列
-        active[aimNode] = false;            // 节点被休眠
         freeId[freeIdCount] = aimNode;
         freeIdCount++;
+        // 如果本就是休眠节点 即是子类调用回收发放的id用 直接返回即可
+        if(!active[aimNode]) return true;
+        active[aimNode] = false;            // 节点被休眠
 
         // 应该删边了
         int cur = head[aimNode];
@@ -396,6 +398,13 @@ public abstract class Graph {
         weight[cur] = w;
         weight[cur^1] = w;
         return true;
+    }
+
+    /* 这是查询权重函数 */
+    protected int getWeight(int u, int v){
+        int idx = findEdge(u, v);
+        if(idx == -1) return idx;
+        return weight[idx];
     }
 
     // 调试用
