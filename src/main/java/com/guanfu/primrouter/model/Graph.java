@@ -2,6 +2,99 @@ package com.guanfu.primrouter.model;
 
 import com.guanfu.primrouter.util.Find;
 
+/*
+================================== 以下为Graph可调用函数说明 ==================================
+
+1-1 Graph构造函数
+函数名：    Graph(int nodesNum);
+参数说明：  初始节点数。
+说明：      初始化构造Graph对象。
+            图结构采用链式前向星存储图，对比邻接矩阵避免了空间浪费，
+            对比邻接表每条边是一个对象，用数组存边，内存连续，数据量大时更快，
+            缺点在于删边麻烦，但我们路由不常增删，并且对于存图、遍历、Dijkstra来说
+            链式前向星的操作比较友好，索引可计算。
+
+1-2 图上单向边搜索函数
+函数名：    findEdge(int u, int v);
+参数说明：  起点顶点 id，目标顶点 id。
+说明：      沿 u 的邻接表查找一条存活（非 dead）且指向 v 的实边并返回边槽号，
+            不存在返回 -1；其反向边槽号为返回值 ^ 1。
+
+1-3 单向加边函数
+函数名：    addEdgeSide(int u, int v, int w);
+参数说明：  起点顶点id、目标顶点id、边权。
+说明：      在 u 的邻接表头插入一条 u→v 的单向实边，占用一个边槽；
+            u == v 或任一端点未激活返回 false。只加单边，约定由 addEdge 成对调用。
+
+1-4 双向加边函数
+函数名：    addEdge(int u, int v, int w);
+参数说明：  顶点一id、顶点二id、边权。
+说明：      逻辑边固定为两条实边。先做边容量预检，不足扩容，再防重边。
+            然后连续两次 addEdgeSide，使 u→v 与 v→u
+            占相邻槽 2k 和 2k+1（反向边 = 槽号 ^ 1）。成功返回 true。
+
+1-5 新增顶点数据校验函数
+函数名：    isDataCorrect(int nodeId, Pair<Integer, Integer>[] edges);
+参数说明：  待新增顶点 id，邻边数组（元素为 <邻居顶点 id, 边权重>）。
+说明：      校验 nodeId 尚未占用；每条边的邻居存在（0 <= id < nodeCount 且不在 freeId 中）、
+            不是自环、没有重复邻居。全部通过返回 true。
+
+1-6 顶点 ID 发放函数
+函数名：    getNewId();
+参数说明：  无。
+说明：      优先从 freeId（空置顶点栈）弹出回收的 id；栈空时取 nodeCount 自增，
+            取前检查容量，必要时 exNode 扩容。返回 -1 表示达到上限，调用方必须检查；
+            addNode 失败时由调用方负责把 id 归还 freeId。
+
+1-7 顶点添加函数
+函数名：    addNode(int nodeId, Pair<Integer, Integer>[] edges);
+参数说明：  顶点 id，邻边数组（元素为 <邻居顶点 id, 边权重>）。
+说明：      先 isDataCorrect 校验，置 active，做边容量预检（exEdge，失败回滚 active），
+            再逐条 edges 双向加边。成功返回 true，失败返回 false。
+
+1-8 顶点扩容函数
+函数名：    exNode();
+参数说明：  无。
+说明：      顶点容量翻倍（超过 200000 返回 false），新 head 初始化为 -1 后复制旧数据，
+            复制 active、freeId，更新 maxNodeNum。
+
+1-9 边扩容函数
+函数名：    exEdge();
+参数说明：  无。
+说明：      边槽容量翻倍（超过 200000 返回 false），分别复制 to、weight、nxt、deadEdge，
+            更新 maxEdgeNum。
+
+1-10 边槽压缩重建函数
+函数名：    compactDeadEdge();
+参数说明：  无。
+说明：      死边超过容量一半时触发。按边对（i += 2）扫描全部槽位，跳过 dead 的边对，
+            由 to[i ^ 1] 得 u、to[i] 得 v，把存活边对写入新数组并重新头插链表；
+            完成后替换数组，edgeCount 更新为存活边数，deadEdge 全 false，deadEdgeNum 归零。
+
+1-11 删边函数
+函数名：    deleteEdge(int u, int v);
+参数说明：  两个端点的顶点 id。
+说明：      沿 head[u] 找到存活的 u→v 槽，成对置 dead（cur 与 cur ^ 1），deadEdgeNum += 2；
+            死边超过容量一半触发 compactDeadEdge。删除的是逻辑边（两条实边）。
+
+1-12 删除顶点函数
+函数名：    deleteNode(int aimNode);
+参数说明：  待删除顶点 id。
+说明：      置 active 为 false 并将 id 压入 freeId；先保存 head 链头再把 head[aimNode] 置 -1，
+            遍历该顶点的边链表把每条边成对标记 dead，最后触发压缩检查。
+
+1-13 修改权重函数
+函数名：    updateWeight(int u, int v, int w);
+参数说明：  两个端点的顶点 id，新权重。
+说明：      findEdge 找到 u→v 边槽，找不到返回 false；
+            两条实边（cur 与 cur ^ 1）权重同时修改，成功返回 true。
+
+1-14 调试打印函数
+函数名：    show();
+参数说明：  无。
+说明：      逐顶点打印邻接表中存活的边槽号，仅调试用。
+*/
+
 public abstract class Graph {
     
     /* 约定对于计数器，计数器值等于计数个数，使用时需要先修改内容再操作计数才能正确修改
@@ -46,7 +139,7 @@ public abstract class Graph {
     }
 
     /* 对于固定uv搜索边 */
-    protected  int findEdge(int u, int v){
+    protected int findEdge(int u, int v){
         int cur = head[u];
         while (cur != -1) {
             if (!deadEdge[cur] && to[cur] == v)
