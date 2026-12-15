@@ -1,8 +1,11 @@
 package com.guanfu.primrouter.model;
 
-// import
+public class RouterGraph extends Graph{
+    protected Map<>
 
-public class RouterGraph {
-    
+    public RouterGraph(int nodesNum){
+        super(nodesNum);
+        
+    }
     
 }
