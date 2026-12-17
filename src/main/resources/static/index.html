@@ -60,6 +60,7 @@
 
         <h6>Other</h6>
         <button id="btnSample">载入示例拓扑</button>
+        <button id="btnDemo">Dijkstra 演示</button>
     </div>
 
     <div id="stage">
@@ -89,9 +90,12 @@
 
     <script>
         const state = { nodes: [], edges: [], path: [] };
-
+        const demo = { on: false, src: null, cur: null, edge: null, used: {}, dist: {} };
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+        
         // 更新拓扑
         async function loadTopology() {
+            demo.on = false; demo.cur = null; demo.edge = null;
             const res = await fetch("/api/topology");
             const data = await res.json();
             state.nodes = data.nodes;
@@ -235,11 +239,12 @@
                 const a = pos[e[0]], b = pos[e[1]];
                 if (!a || !b) continue;
                 const hot = inPath(e[0], e[1]);
+                const dHot = demo.on && demo.edge && ((demo.edge[0] === e[0] && demo.edge[1] === e[1]) || (demo.edge[0] === e[1] && demo.edge[1] === e[0]));
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);
                 ctx.lineTo(b.x, b.y);
-                ctx.strokeStyle = hot ? "#f59e0b" : "#aaa";
-                ctx.lineWidth = hot ? 4 : 1.5;
+                ctx.strokeStyle = dHot ? "#dc2626" : (hot ? "#f59e0b" : "#aaa");
+                ctx.lineWidth = (dHot || hot) ? 4 : 1.5;
                 ctx.stroke();
                 ctx.fillStyle = "#666";
                 ctx.font = "20px sans-serif";
@@ -252,7 +257,12 @@
                 const p = pos[name];
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
-                ctx.fillStyle = "#333";
+                let fillColor = state.path.includes(name) ? "#b45309" : "#333";
+                if (demo.on) {
+                    if (name === demo.cur) fillColor = "#2563eb";
+                    else if (demo.used[name]) fillColor = "#16a34a";
+                }
+                ctx.fillStyle = fillColor;
                 ctx.fill();
                 ctx.lineWidth = 2;
                 ctx.strokeStyle = "#888";
@@ -262,6 +272,12 @@
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText(name, p.x, p.y);
+                if (demo.on) {
+                    const d = demo.dist[name];
+                    ctx.fillStyle = "#555";
+                    ctx.font = "14px sans-serif";
+                    ctx.fillText(d === Infinity ? "∞" : String(d), p.x, p.y + 36);
+                }
             }
         }
 
@@ -270,6 +286,38 @@
         document.getElementById("btnSample").onclick = async () => {
             await fetch("/api/sample", { method: "POST" });
             await loadTopology();
+        };
+
+        document.getElementById("btnDemo").onclick = async () => {
+            const src = document.getElementById("src").value;
+            if (!src) { alert("先选择源节点"); return; }
+            const res = await fetch("/api/demo?src=" + encodeURIComponent(src));
+            const steps = await res.json();
+            if (!steps.length) return;
+            demo.on = true; demo.src = src; demo.cur = null; demo.edge = null;
+            demo.used = {}; demo.dist = {};
+            for (const n of state.nodes) demo.dist[n] = Infinity;
+            demo.dist[src] = 0;
+            draw();
+            await sleep(800);
+            for (const s of steps) {
+                if (s.type === "select") {
+                    demo.used[s.from] = true;
+                    demo.cur = s.from;
+                    demo.edge = null;
+                    demo.dist[s.from] = s.after;
+                    draw();
+                    await sleep(900);
+                } else {
+                    demo.cur = s.from;
+                    demo.edge = [s.from, s.to];
+                    if (s.improved) demo.dist[s.to] = s.after;
+                    draw();
+                    await sleep(600);
+                }
+            }
+            demo.cur = null; demo.edge = null; demo.on = false;
+            draw();
         };
 
         loadTopology();

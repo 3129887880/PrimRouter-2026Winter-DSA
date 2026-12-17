@@ -2,6 +2,7 @@ package com.guanfu.primrouter.controller;
 
 import com.guanfu.primrouter.model.Prim;
 import com.guanfu.primrouter.model.Pair;
+import com.guanfu.primrouter.model.Dijkstra;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,7 +20,7 @@ public class RouterController {
     // 获取拓扑关系
     public record Topology(String[] nodes, String[][] edges) {}
     @GetMapping("/topology")
-    public Topology topology() {
+    public synchronized Topology topology() {
         return new Topology(prim.getAllNames(), prim.getAllEdges());
     }
 
@@ -27,38 +28,55 @@ public class RouterController {
     public record NodeReq(String name) {}
     @PostMapping("/node")
     @SuppressWarnings("unchecked")
-    public boolean addNode(@RequestBody NodeReq req) {
+    public synchronized boolean addNode(@RequestBody NodeReq req) {
         if(req.name()== null || req.name().trim().isEmpty()) return false;
         return prim.addNode(req.name(), new Pair[0]);
     }
     // 删点
     @DeleteMapping("/node/{name}")
-    public boolean deleteNode(@PathVariable String name) {
+    public synchronized boolean deleteNode(@PathVariable String name) {
         return prim.deleteNode(name);
     }
 
     // 加边
     public record EdgeReq(String u, String v, Integer weight) {}
     @PostMapping("/edge")
-    public boolean postMethodName(@RequestBody EdgeReq req) {
+    public synchronized boolean postMethodName(@RequestBody EdgeReq req) {
         return prim.addEdge(req.u(), req.v(), req.weight());
     }
     // 删边
     @DeleteMapping("/edge")
-    public boolean deleteEdge(@RequestParam String u, @RequestParam String v) {
+    public synchronized boolean deleteEdge(@RequestParam String u, @RequestParam String v) {
         return prim.deleteEdge(u, v);
     }
 
     // 取路由表
     @GetMapping("/table")
-    public String[][] table(@RequestParam String src) {
+    public synchronized String[][] table(@RequestParam String src) {
         return prim.getTableRows(src);
     }
+
+    // 追踪Dijkstra
+    public record Step(String type, String from, String to, int before, int after, boolean improved) {}
+    @GetMapping("/demo")
+    public synchronized Step[] demo(@RequestParam String src) {
+        if (!prim.trace(src)) return new Step[0];
+        Step[] steps = new Step[Dijkstra.traceCnt];
+        for (int i = 0; i < steps.length; i++) {
+            String to = Dijkstra.traceTo[i];
+            steps[i] = new Step(to == null ? "select" : "relax",
+                    Dijkstra.traceFrom[i], to,
+                    Dijkstra.traceBefore[i], Dijkstra.traceAfter[i],
+                    Dijkstra.traceAfter[i] < Dijkstra.traceBefore[i]);
+        }
+        return steps;
+    }
+
 
     // 最短路径
     public record Route(boolean reachable, int distance, String[] path) {}
     @GetMapping("/route")
-    public Route route(@RequestParam String src, @RequestParam String dst) {
+    public synchronized Route route(@RequestParam String src, @RequestParam String dst) {
         int dist = prim.getDistance(src, dst);
         if (dist == -1) return new Route(false, -1, new String[0]);
         String[] buf = new String[prim.getAllNames().length + 1];
@@ -85,7 +103,7 @@ public class RouterController {
 
     @PostMapping("/sample")
     @SuppressWarnings("unchecked")
-    public void sample() {
+    public synchronized void sample() {
         for (String n : prim.getAllNames()) prim.deleteNode(n);
         for (String n : SAMPLE_NODES) prim.addNode(n, new Pair[0]);
         for (String[] e : SAMPLE_EDGES) prim.addEdge(e[0], e[1], Integer.parseInt(e[2]));

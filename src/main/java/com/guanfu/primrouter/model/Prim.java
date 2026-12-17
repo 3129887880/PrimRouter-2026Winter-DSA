@@ -100,6 +100,15 @@ public class Prim {
         if(srcId == -1) return null;
         return rTables[srcId];
     }
+
+    // 追踪算法
+    public boolean trace(String srcString) {
+        int id = getId(srcString);
+        if (id == -1) return false;
+        Dijkstra.compute(id, rGraph);
+        return true;
+    }
+
     // 点名称列表
     public String[] getAllNames(){
         int n = 0;
