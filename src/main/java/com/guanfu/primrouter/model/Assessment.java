@@ -58,20 +58,19 @@ public class Assessment {
     public static AssessmentCase[] runAll(){
         AssessmentCase[] cases = new AssessmentCase[8];
         int idx = 0;
-        cases[idx++] = runCase("1~10", 50, 0.3, 1, 10, 1, 3);
-        cases[idx++] = runCase("1~10", 100, 0.3, 1, 10, 2, 3);
-        cases[idx++] = runCase("1~10", 200, 0.3, 1, 10, 3, 3);
-        cases[idx++] = runCase("1~10", 300, 0.3, 1, 10, 4, 3);
-        cases[idx++] = runCase("1~10", 100, 0.1, 1, 10, 5, 3);
-        cases[idx++] = runCase("1~10", 100, 0.6, 1, 10, 6, 3);
-        cases[idx++] = runCase("1~1000", 100, 0.3, 1, 1000, 7, 3);
-        cases[idx++] = runCase("1~100000", 100, 0.3, 1, 100000, 8, 3);
+        cases[idx++] = runCase("1~10", 50, 0.3, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~10", 100, 0.3, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~10", 200, 0.3, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~10", 300, 0.3, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~10", 100, 0.1, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~10", 100, 0.6, 1, 10, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~1000", 100, 0.3, 1, 1000, System.nanoTime(), 3);
+        cases[idx++] = runCase("1~100000", 100, 0.3, 1, 100000, System.nanoTime(), 3);
         return cases;
     }
 
     /* 单场景评估函数 */
-    public static AssessmentCase runCase(String weightRange, int nodes, double density,
-                                         int wMin, int wMax, long seed, int repeat){
+    public static AssessmentCase runCase(String weightRange, int nodes, double density, int wMin, int wMax, long seed, int repeat){
         RouterGraph g = buildGraph(nodes, density, wMin, wMax, seed);
         int edges = g.getEdgeCount() / 2;
 
