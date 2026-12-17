@@ -101,26 +101,29 @@ public abstract class Graph {
         计数器值 = 已占用个数 = 下一次写入的下标 */
 
     // 顶点：链式前向星边索引、顶点是否激活、顶点数计数器
-    protected int[] head;
+    private int[] head;
     protected boolean[] active;
-    protected int nodeCount = 0;
-    protected int maxNodeNum = 0;
+    private int nodeCount = 0;
+    protected  int maxNodeNum = 0;
     // 删除后空置顶点 优先使用空置顶点 无空置再走nodeCount加新顶点
     // 本质是个栈，但为了更高的灵活性（find），且暂时未复用，所以还没封装
-    protected int[] freeId;
-    protected int freeIdCount = 0;
+    private int[] freeId;
+    private int freeIdCount = 0;
 
     // 边：链式前向星，去哪、权重、下一条边是谁、边计数器
-    protected int[] to;
-    protected int[] weight;
-    protected int[] nxt;
-    protected int edgeCount = 0;
-    protected int maxEdgeNum = 0;
+    private int[] to;
+    private int[] weight;
+    private int[] nxt;
+    private int edgeCount = 0;
+    private int maxEdgeNum = 0;
     // 删边用
-    protected boolean[] deadEdge;
-    protected int deadEdgeNum = 0;
+    private boolean[] deadEdge;
+    private int deadEdgeNum = 0;
 
     // 构造函数
+    protected Graph(){
+        this(4);
+    }
     protected Graph(int nodesNum){
         maxNodeNum = Math.max(nodesNum, 4);
         maxEdgeNum = maxNodeNum*8;
@@ -420,6 +423,14 @@ public abstract class Graph {
             System.out.println();
         }
     }
-
-
+    
+    /* 外部接口，解耦合用 */
+    public int getCapacity()         { return maxNodeNum; }
+    public int getNodeCount()        { return nodeCount; }
+    public boolean isActive(int u)   { return active[u]; }
+    public int firstEdge(int u)      { return head[u]; }
+    public int nextEdge(int e)       { return nxt[e]; }
+    public int edgeTo(int e)         { return to[e]; }
+    public int edgeWeight(int e)     { return weight[e]; }
+    public boolean isDeadEdge(int e) { return deadEdge[e]; }
 }
