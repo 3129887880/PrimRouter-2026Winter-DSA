@@ -8,22 +8,22 @@ import com.guanfu.primrouter.util.MinHeap;
 5-1 朴素最短路径计算函数
 函数名：    computeNormal(int src, RouterGraph rGraph);
 参数说明：  源顶点 id，路由图。
-说明：      朴素 Dijkstra：每轮扫描未访问顶点取 dist 最小者，确认后松弛其邻边，
-            结果写入 RoutingTable（dist 为最短距离，nxt[i] 为从 src 出发去 i 的第一跳，
-            不可达为 -1）。复杂度 O(V^2 + E)，保留用于与堆优化版做性能对比。
+说明：      朴素 Dijkstra：每轮扫一遍没确认的顶点，挑 dist 最小的确认，再松弛它的邻边，
+            结果写进 RoutingTable（dist 是最短距离，nxt[i] 是从 src 去 i 的第一跳，
+            不可达为 -1）。留着和堆优化版比性能。
 
 5-2 堆优化最短路径计算函数
 函数名：    computeHeap(int src, RouterGraph rGraph);
 参数说明：  源顶点 id，路由图。
-说明：      小根堆（MinHeap 索引堆）维护未确认顶点，堆顶即 dist 最小者；
-            松弛成功时若顶点已在堆中则 decrease，否则 push，复杂度 O((V+E)logV)；
-            结果与朴素版完全一致，Prim 默认调用这个。
+说明：      用小根堆（MinHeap 索引堆）挑 dist 最小的顶点，堆顶就是最小的；
+            松弛成功时在堆里就 decrease，不在就 push；结果和朴素版完全一样，Prim 里用这个。
 
-            两者都把算法过程记入静态数组 traceFrom/traceTo/traceBefore/traceAfter
-            （条数 traceCnt），供路由层 /api/demo 播放：traceTo 为 null 是 select 步
-            （确认 from，after 为其 dist），否则是 relax 步（from 松弛到 to，
-            before/after 为松弛前后 dist）。后调用的 compute 会覆盖前一次的 trace。
-            约定调用方保证 src 合法且已激活。
+            两版都会把过程记进静态数组 traceFrom/traceTo/traceBefore/traceAfter
+            （条数 traceCnt），/api/demo 拿去做演示：traceTo 为 null 是 select 步
+            （确认 from，after 是它的 dist），否则是 relax 步（from 松弛到 to，
+            before/after 是松弛前后的 dist）。后一次 compute 会盖掉前一次的 trace。
+            traceOn 为 false 时不分配也不记步骤（性能评估用），默认 true。
+            调用方保证 src 合法且已激活。
 
 */
 
@@ -34,8 +34,10 @@ public class Dijkstra {
     public static String[] traceTo;
     public static int[] traceBefore;
     public static int[] traceAfter;
+    /* 步骤记录开关 */
+    public static boolean traceOn = true;
 
-    /* 朴素版：每轮扫描全部顶点选 dist 最小者 */
+    /* 朴素版 每轮扫描全部顶点选最小 */
     public static RoutingTable computeNormal(int src, RouterGraph rGraph){
         RoutingTable newTable = new RoutingTable(rGraph.maxNodeNum);
         int[] prev = new int[rGraph.maxNodeNum];
@@ -49,12 +51,14 @@ public class Dijkstra {
         dist[src] = 0;
 
         /* ----- */
-        int cap = rGraph.getNodeCount() + rGraph.getEdgeCount() + 1;
-        traceFrom = new String[cap];
-        traceTo = new String[cap];
-        traceBefore = new int[cap];
-        traceAfter = new int[cap];
-        traceCnt = 0;
+        if(traceOn){
+            int cap = rGraph.getNodeCount() + rGraph.getEdgeCount() + 1;
+            traceFrom = new String[cap];
+            traceTo = new String[cap];
+            traceBefore = new int[cap];
+            traceAfter = new int[cap];
+            traceCnt = 0;
+        }
         /* ----- */
 
         for(int cnt = 0; cnt < rGraph.getNodeCount(); cnt++){
@@ -69,11 +73,13 @@ public class Dijkstra {
             visited[cur] = true;
 
             /* ----- */
-            traceFrom[traceCnt] = rGraph.getName(cur);
-            traceTo[traceCnt] = null;
-            traceBefore[traceCnt] = 0;
-            traceAfter[traceCnt] = dist[cur];
-            traceCnt++;
+            if(traceOn){
+                traceFrom[traceCnt] = rGraph.getName(cur);
+                traceTo[traceCnt] = null;
+                traceBefore[traceCnt] = 0;
+                traceAfter[traceCnt] = dist[cur];
+                traceCnt++;
+            }
             /* ----- */
             
             // 取第一条边
@@ -95,11 +101,13 @@ public class Dijkstra {
                         }
 
                         /* ----- */
-                        traceFrom[traceCnt] = rGraph.getName(cur);
-                        traceTo[traceCnt] = rGraph.getName(curNode);
-                        traceBefore[traceCnt] = before;
-                        traceAfter[traceCnt] = dist[curNode];
-                        traceCnt++;
+                        if(traceOn){
+                            traceFrom[traceCnt] = rGraph.getName(cur);
+                            traceTo[traceCnt] = rGraph.getName(curNode);
+                            traceBefore[traceCnt] = before;
+                            traceAfter[traceCnt] = dist[curNode];
+                            traceCnt++;
+                        }
                         /* ----- */
                     }
                 }
@@ -135,12 +143,14 @@ public class Dijkstra {
         dist[src] = 0;
 
         /* ----- */
-        int cap = rGraph.getNodeCount() + rGraph.getEdgeCount() + 1;
-        traceFrom = new String[cap];
-        traceTo = new String[cap];
-        traceBefore = new int[cap];
-        traceAfter = new int[cap];
-        traceCnt = 0;
+        if(traceOn){
+            int cap = rGraph.getNodeCount() + rGraph.getEdgeCount() + 1;
+            traceFrom = new String[cap];
+            traceTo = new String[cap];
+            traceBefore = new int[cap];
+            traceAfter = new int[cap];
+            traceCnt = 0;
+        }
         /* ----- */
 
         MinHeap heap = new MinHeap(rGraph.maxNodeNum);
@@ -151,11 +161,13 @@ public class Dijkstra {
             visited[cur] = true;
 
             /* ----- */
-            traceFrom[traceCnt] = rGraph.getName(cur);
-            traceTo[traceCnt] = null;
-            traceBefore[traceCnt] = 0;
-            traceAfter[traceCnt] = dist[cur];
-            traceCnt++;
+            if(traceOn){
+                traceFrom[traceCnt] = rGraph.getName(cur);
+                traceTo[traceCnt] = null;
+                traceBefore[traceCnt] = 0;
+                traceAfter[traceCnt] = dist[cur];
+                traceCnt++;
+            }
             /* ----- */
 
             // 取第一条边
@@ -179,11 +191,13 @@ public class Dijkstra {
                         }
 
                         /* ----- */
-                        traceFrom[traceCnt] = rGraph.getName(cur);
-                        traceTo[traceCnt] = rGraph.getName(curNode);
-                        traceBefore[traceCnt] = before;
-                        traceAfter[traceCnt] = dist[curNode];
-                        traceCnt++;
+                        if(traceOn){
+                            traceFrom[traceCnt] = rGraph.getName(cur);
+                            traceTo[traceCnt] = rGraph.getName(curNode);
+                            traceBefore[traceCnt] = before;
+                            traceAfter[traceCnt] = dist[curNode];
+                            traceCnt++;
+                        }
                         /* ----- */
                     }
                 }

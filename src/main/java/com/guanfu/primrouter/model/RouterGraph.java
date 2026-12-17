@@ -8,12 +8,12 @@ import com.guanfu.primrouter.util.Map;
 3-1 RouterGraph构造函数
 函数名：    RouterGraph();
 参数说明：  无。
-说明：      默认节点数（16）构造，初始化名称查询结构 nameToId（Map）与 id 查名称数组 idToName。
+说明：      默认 16 个点构造，建好名称查 id 的 Map（nameToId）和 id 查名称的数组 idToName。
 
 3-2 RouterGraph构造函数-指定容量
 函数名：    RouterGraph(int nodesNum);
 参数说明：  初始节点数。
-说明：      调 super(nodesNum) 初始化 Graph，再按 maxNodeNum 初始化 nameToId 与 idToName。
+说明：      调 super(nodesNum) 初始化 Graph，再按 maxNodeNum 建 nameToId 和 idToName。
 
 3-3 顶点扩容重写函数
 函数名：    exNode();

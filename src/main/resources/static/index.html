@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CH">
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8">
@@ -33,6 +33,8 @@
         }
 
         #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+        #assessmentResult { margin-top: 6px; font-size: 11px; white-space: pre; overflow-x: auto; }
     </style>
 </head>
 
@@ -69,7 +71,7 @@
     </div>
 
     <div id="stage">
-        <canvas id = "cv"></canvas>
+        <canvas id="cv"></canvas>
     </div>
 
     <div id="right">
@@ -87,6 +89,10 @@
         </table>
 
          <div id="pathInfo"></div>
+
+        <h3>性能评估</h3>
+        <button id="btnAssessment">运行性能评估</button>
+        <div id="assessmentResult"></div>
     </div>
 
 
@@ -341,6 +347,14 @@
             }
             demo.cur = null; demo.edge = null; demo.on = false;
             draw();
+        };
+
+        document.getElementById("btnAssessment").onclick = async () => {
+            const res = await fetch("/api/assessment");
+            const cases = await res.json();
+            document.getElementById("assessmentResult").textContent = cases.map(c =>
+                c.weightRange + " " + c.nodes + "点/" + c.edges + "边\n朴素 " + c.normalMs.toFixed(2) +
+                "ms 堆 " + c.heapMs.toFixed(2) + "ms x" + c.speedup.toFixed(2)).join("\n\n");
         };
 
         loadTopology();

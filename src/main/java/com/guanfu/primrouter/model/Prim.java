@@ -11,8 +11,10 @@ package com.guanfu.primrouter.model;
 6-2 重算全部路由表函数
 函数名：    refRoutingTables();
 参数说明：  无。
-说明：      对每个激活顶点当一次源调用 Dijkstra.computeHeap，组装成 RoutingTable[] 返回，
-            非激活顶点位置为 null。任何拓扑变化后都整体重算。
+说明：      对每个激活顶点当一次源，按 min(CPU 核数, maxNodeNum) 开线程并行调
+            Dijkstra.computeHeap（并发写静态 trace 数组会乱，计算时先关 traceOn，
+            算完恢复），组装成 RoutingTable[] 返回，非激活位置为 null。
+            任何拓扑变化后都整体重算。
 
 6-3 加点函数
 函数名：    addNode(String nodeString, Pair<Integer, Integer>[] edges);
@@ -107,12 +109,33 @@ public class Prim {
     /* 更新路由表函数 */
     public RoutingTable[] refRoutingTables(){
         RoutingTable[] newTables = new RoutingTable[rGraph.maxNodeNum];
-        for(int i = 0; i < rGraph.maxNodeNum; i++){
-            if(rGraph.isActive(i) == false) newTables[i] = null;
-            else{
-                newTables[i] = Dijkstra.computeHeap(i, rGraph);
-            }
+
+        // 线程数取 CPU 核数与最大顶点数的较小值
+        int threads = Math.min(Runtime.getRuntime().availableProcessors(), rGraph.maxNodeNum);
+        // 并发计算不能写共享的 trace 数组，先关掉，算完恢复
+        boolean oldTraceOn = Dijkstra.traceOn;
+        Dijkstra.traceOn = false;
+
+        Thread[] workers = new Thread[threads];
+        for(int t = 0; t < threads; t++){
+            final int start = t;
+            workers[t] = new Thread(() -> {
+                for(int i = start; i < rGraph.maxNodeNum; i += threads){
+                    if(rGraph.isActive(i)){
+                        newTables[i] = Dijkstra.computeHeap(i, rGraph);
+                    }
+                }
+            });
+            workers[t].start();
         }
+        try{
+            for(int t = 0; t < threads; t++){
+                workers[t].join();
+            }
+        }catch(InterruptedException e){
+            // 被中断时按已完成的部分返回
+        }
+        Dijkstra.traceOn = oldTraceOn;
         return newTables;
     }
 

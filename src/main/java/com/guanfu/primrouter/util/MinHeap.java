@@ -6,8 +6,8 @@ package com.guanfu.primrouter.util;
 8-1 MinHeap构造函数
 函数名：    MinHeap(int maxNodeNum);
 参数说明：  顶点容量上限（与图一致）。
-说明：      初始化堆数组 node、键值数组 key、位置数组 pos，pos 全部置 -1 表示不在堆中，
-            size 归零。堆中存顶点 id 并按 key 比较，pos 记录顶点在堆中的下标，构成索引堆。
+说明：      初始化堆数组 node、键值数组 key、位置数组 pos，pos 全部置 -1 表示不在堆里，
+            size 归零。堆里存顶点 id，按 key 比大小，pos 记顶点在堆里的下标。
 
 8-2 清空堆函数
 函数名：    clear();
@@ -27,13 +27,13 @@ package com.guanfu.primrouter.util;
 8-5 入堆函数
 函数名：    push(int v, int k);
 参数说明：  顶点 id，键值（当前最短距离）。
-说明：      顶点写入堆尾并记录 pos，size++，再上浮恢复小根性质；约定调用前该顶点不在堆中。
+说明：      顶点写到堆尾并记 pos，size++，再上浮恢复小根性质；约定调用时这个点还不在堆里。
 
 8-6 键值变小函数
 函数名：    decrease(int v, int k);
 参数说明：  顶点 id，新的更小键值。
-说明：      按 pos 找到顶点在堆中的位置，改 key 后上浮恢复小根性质；
-            约定调用前该顶点已在堆中，且 k 不大于旧 key。
+说明：      按 pos 找到顶点在堆里的位置，改 key 后上浮恢复小根性质；
+            约定调用时点在堆里，且 k 不比旧 key 大。
 
 8-7 出堆函数
 函数名：    pop();

@@ -11,7 +11,7 @@ package com.guanfu.primrouter.model;
 4-2 查询最短距离函数
 函数名：    getDist(int dst);
 参数说明：  目的顶点 id。
-说明：      返回以本表所属顶点为源到 dst 的最短距离。
+说明：      返回这张表对应的源到 dst 的最短距离。
 
 4-3 查询下一跳函数
 函数名：    getNxtNode(int dst);
