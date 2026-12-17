@@ -71,6 +71,7 @@ public class Map<K, V> {
         this(200000);
     }
     /* 构造器函数-重载 */
+    @SuppressWarnings("unchecked")
     public  Map(int length){
         table = (Node<K, V>[]) new Node[length];
     }

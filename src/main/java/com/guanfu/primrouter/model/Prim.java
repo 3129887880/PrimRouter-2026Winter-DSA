@@ -1,9 +1,5 @@
 package com.guanfu.primrouter.model;
 
-import com.guanfu.primrouter.model.RouterGraph;
-import com.guanfu.primrouter.model.Dijkstra;
-import com.guanfu.primrouter.model.RoutingTable;
-
 public class Prim {
     RouterGraph rGraph;
     RoutingTable[] rTables;
