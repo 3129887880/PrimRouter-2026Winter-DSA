@@ -102,7 +102,7 @@ public abstract class Graph {
 
     // 顶点：链式前向星边索引、顶点是否激活、顶点数计数器
     private int[] head;
-    protected boolean[] active;
+    private boolean[] active;
     private int nodeCount = 0;
     protected  int maxNodeNum = 0;
     // 删除后空置顶点 优先使用空置顶点 无空置再走nodeCount加新顶点
@@ -433,4 +433,5 @@ public abstract class Graph {
     public int edgeTo(int e)         { return to[e]; }
     public int edgeWeight(int e)     { return weight[e]; }
     public boolean isDeadEdge(int e) { return deadEdge[e]; }
+    public int getEdgeCount()        { return edgeCount; }
 }
