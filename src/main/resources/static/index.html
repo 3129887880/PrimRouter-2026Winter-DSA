@@ -58,6 +58,11 @@
         <select id="delEdge"></select>
         <button id="btnDelEdge">删除链路</button>
 
+        <h5>修改权重</h5>
+        <select id="updEdge"></select>
+        <input id="updWeight" type="number" value="1">
+        <button id="btnUpdEdge">修改权重</button>
+
         <h6>Other</h6>
         <button id="btnSample">载入示例拓扑</button>
         <button id="btnDemo">Dijkstra 演示</button>
@@ -109,6 +114,7 @@
             document.getElementById("delNode").innerHTML = options;
             const edgeOptions = data.edges.map(e => '<option value="' + e[0] + "|" + e[1] + '">' + e[0] + " <—> " + e[1] + "（权重：" + e[2] + "）</option>").join("");
             document.getElementById("delEdge").innerHTML = edgeOptions;
+            document.getElementById("updEdge").innerHTML = edgeOptions;
             document.getElementById("src").innerHTML = options;
             await loadTable();
             draw();
@@ -116,7 +122,7 @@
 
         // 下面是加点按钮点击逻辑
         document.getElementById("btnAddNode").onclick = async () => {
-            const name = document.getElementById("nodeName").value;
+            const name = document.getElementById("nodeName").value.trim();
             if (!name) {
                 alert("请输入节点名");
                 return;
@@ -172,6 +178,23 @@
                 alert("删除失败！");
             }
             console.log("删除结果", ok);
+            await loadTopology();
+        };
+
+        // 改权重按钮
+        document.getElementById("btnUpdEdge").onclick = async () => {
+            const pair = document.getElementById("updEdge").value.split("|");
+            const w = document.getElementById("updWeight").value;
+            const res = await fetch("/api/edge", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ u: pair[0], v: pair[1], weight: Number(w) })
+            });
+            const ok = await res.json();
+            if (ok == false) {
+                alert("修改失败！");
+            }
+            console.log("修改结果", ok);
             await loadTopology();
         };
 
@@ -243,7 +266,7 @@
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);
                 ctx.lineTo(b.x, b.y);
-                ctx.strokeStyle = dHot ? "#dc2626" : (hot ? "#f59e0b" : "#aaa");
+                ctx.strokeStyle = dHot ? "#111" : (hot ? "#f59e0b" : "#aaa");
                 ctx.lineWidth = (dHot || hot) ? 4 : 1.5;
                 ctx.stroke();
                 ctx.fillStyle = "#666";
@@ -274,8 +297,8 @@
                 ctx.fillText(name, p.x, p.y);
                 if (demo.on) {
                     const d = demo.dist[name];
-                    ctx.fillStyle = "#555";
-                    ctx.font = "14px sans-serif";
+                    ctx.fillStyle = "#dc2626";
+                    ctx.font = "36px sans-serif";
                     ctx.fillText(d === Infinity ? "∞" : String(d), p.x, p.y + 36);
                 }
             }
@@ -299,7 +322,7 @@
             for (const n of state.nodes) demo.dist[n] = Infinity;
             demo.dist[src] = 0;
             draw();
-            await sleep(800);
+            await sleep(1200);
             for (const s of steps) {
                 if (s.type === "select") {
                     demo.used[s.from] = true;
@@ -307,13 +330,13 @@
                     demo.edge = null;
                     demo.dist[s.from] = s.after;
                     draw();
-                    await sleep(900);
+                    await sleep(1000);
                 } else {
                     demo.cur = s.from;
                     demo.edge = [s.from, s.to];
                     if (s.improved) demo.dist[s.to] = s.after;
                     draw();
-                    await sleep(600);
+                    await sleep(800);
                 }
             }
             demo.cur = null; demo.edge = null; demo.on = false;

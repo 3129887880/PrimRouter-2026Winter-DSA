@@ -5,12 +5,74 @@ import com.guanfu.primrouter.model.Pair;
 import com.guanfu.primrouter.model.Dijkstra;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+
+/*
+================================== 以下为RouterController可调用函数说明 ==================================
+
+说明：路由层（REST 接口），只调用 Prim 的公开方法；全部接口 synchronized，
+      同一时刻只处理一个请求，保护共享的 Prim 与 Dijkstra 静态 trace 数组。
+
+7-1 获取拓扑接口
+函数名：    GET /api/topology;
+参数说明：  无。
+说明：      返回 Topology{nodes, edges}，nodes 为激活顶点名称，edges 每行为 [起点, 终点, 权重]。
+
+7-2 添加顶点接口
+函数名：    POST /api/node;
+参数说明：  请求体 NodeReq{name}。
+说明：      name 为空或纯空格返回 false，否则调 prim.addNode 并返回结果。
+
+7-3 删除顶点接口
+函数名：    DELETE /api/node/{name};
+参数说明：  路径参数 name。
+说明：      调 prim.deleteNode 并返回结果。
+
+7-4 添加链路接口
+函数名：    POST /api/edge;
+参数说明：  请求体 EdgeReq{u, v, weight}。
+说明：      weight 为空或不大于 0 返回 false，否则调 prim.addEdge 并返回结果。
+
+7-5 删除链路接口
+函数名：    DELETE /api/edge?u=...&v=...;
+参数说明：  查询参数 u、v。
+说明：      调 prim.deleteEdge 并返回结果。
+
+7-6 修改链路权重接口
+函数名：    PUT /api/edge;
+参数说明：  请求体 EdgeReq{u, v, weight}。
+说明：      u/v 为空、weight 为空或不大于 0 返回 false，否则调 prim.updateWeight 并返回结果。
+
+7-7 获取路由表接口
+函数名：    GET /api/table?src=...;
+参数说明：  查询参数 src（源顶点名称）。
+说明：      返回 prim.getTableRows(src) 的二维数组（每行 目的、下一跳、距离），节点不存在返回 null。
+
+7-8 Dijkstra 演示接口
+函数名：    GET /api/demo?src=...;
+参数说明：  查询参数 src（源顶点名称）。
+说明：      先 prim.trace(src) 刷新 Dijkstra 静态 trace 数组，再转为 Step[] 返回；
+            type 为 select 或 relax，select 步 to 为 null，improved 为 after < before；
+            src 不存在返回空数组。
+
+7-9 最短路径接口
+函数名：    GET /api/route?src=...&dst=...;
+参数说明：  查询参数 src、dst（顶点名称）。
+说明：      返回 Route{reachable, distance, path}；不可达时 reachable=false；
+            可达时从 src 反复取 prim.getNxtNode(cur, dst) 走到 dst 拼出 path。
+
+7-10 载入示例拓扑接口
+函数名：    POST /api/sample;
+参数说明：  无请求体。
+说明：      删除全部顶点后按 SAMPLE_NODES、SAMPLE_EDGES 重建 8 点 13 边的示例拓扑。
+
+*/
 
 @RestController
 @RequestMapping("/api")
@@ -42,12 +104,21 @@ public class RouterController {
     public record EdgeReq(String u, String v, Integer weight) {}
     @PostMapping("/edge")
     public synchronized boolean postMethodName(@RequestBody EdgeReq req) {
+        if (req.weight() == null || req.weight() <= 0) return false;
         return prim.addEdge(req.u(), req.v(), req.weight());
     }
     // 删边
     @DeleteMapping("/edge")
     public synchronized boolean deleteEdge(@RequestParam String u, @RequestParam String v) {
         return prim.deleteEdge(u, v);
+    }
+
+    // 改权重
+    @PutMapping("/edge")
+    public synchronized boolean updateWeight(@RequestBody EdgeReq req) {
+        if (req.u() == null || req.v() == null) return false;
+        if (req.weight() == null || req.weight() <= 0) return false;
+        return prim.updateWeight(req.u(), req.v(), req.weight());
     }
 
     // 取路由表
