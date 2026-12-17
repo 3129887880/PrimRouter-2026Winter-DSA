@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PrimRouter 精简版</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; background: #0b1220; color: #dbe6f5; font: 13px/1.5 "Segoe UI", sans-serif; }
+.panel { width: 220px; padding: 12px; border-right: 1px solid #1e2c44; overflow-y: auto; }
+.panel h3 { margin: 12px 0 4px; font-size: 13px; color: #8fb4e8; }
+input, select, button { width: 100%; margin: 3px 0; padding: 5px 6px; border-radius: 5px; border: 1px solid #2a3c5c; background: #121d33; color: #dbe6f5; font: inherit; }
+button { cursor: pointer; background: #1b57a8; border-color: #2a6bc4; }
+button:hover { background: #2266c2; }
+.row { display: flex; gap: 4px; }
+#msg { color: #f59e0b; min-height: 18px; font-size: 12px; }
+#stage { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #1e2c44; }
+#bar button { width: auto; padding: 5px 12px; }
+#demoInfo { color: #9fb3d1; font-size: 12px; }
+#wrap { flex: 1; position: relative; min-height: 0; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+#right { width: 260px; padding: 12px; border-left: 1px solid #1e2c44; }
+#right h3 { margin: 0 0 8px; font-size: 13px; color: #8fb4e8; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 5px 8px; border-bottom: 1px solid #1e2c44; text-align: left; }
+th { color: #8fb4e8; font-weight: 500; }
+tbody tr { cursor: pointer; }
+#pathInfo { margin-top: 8px; color: #fbbf24; font-size: 12px; min-height: 36px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h3>添加节点</h3>
+  <input id="nodeName" placeholder="名称，如 R9">
+  <button onclick="addNode()">添加</button>
+  <h3>删除节点</h3>
+  <select id="delNode"></select>
+  <button onclick="removeNode()">删除</button>
+  <h3>添加链路</h3>
+  <div class="row"><select id="eu"></select><select id="ev"></select></div>
+  <input id="ew" type="number" min="1" value="1" placeholder="权重">
+  <button onclick="addEdge()">添加链路</button>
+  <h3>删除链路</h3>
+  <select id="delEdge"></select>
+  <button onclick="removeEdge()">删除</button>
+  <h3>源节点</h3>
+  <select id="src" onchange="onSrcChange()"></select>
+  <div id="msg"></div>
+</div>
+<div id="stage">
+  <div id="bar">
+    <button id="btnDemo" onclick="startDemo()">▶ 动态演示</button>
+    <button id="btnStop" onclick="stopDemo()" style="display:none">退出演示</button>
+    <span id="demoInfo">选择源节点后可查看 Dijkstra 动态演示</span>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+</div>
+<div id="right">
+  <h3>PRIM 路由表 <span id="tableSrc"></span></h3>
+  <table><thead><tr><th>目的节点</th><th>下一跳</th><th>距离</th></tr></thead><tbody id="tbody"></tbody></table>
+  <div id="pathInfo">点击表格某一行查看最短路径</div>
+</div>
+<script>
+const API = "/api";
+const state = { nodes: [], edges: [], src: null, path: [], pathEdges: new Set() };
+const demo = { on: false, steps: [], idx: -1, timer: null, src: null, dist: new Map(), confirmed: new Set(), cur: null, rf: null, rt: null, imp: false, tree: new Set() };
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opt) {
+  const res = await fetch(API + path, opt);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || ("请求失败 " + res.status));
+  return data;
+}
+function post(path, body) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+function enc(v) { return encodeURIComponent(v); }
+function ekey(a, b) { return a < b ? a + "\x01" + b : b + "\x01" + a; }
+function msg(t) { $("msg").textContent = t || ""; }
+
+/* ---------- 拓扑与下拉框 ---------- */
+function fill(sel, pairs) {
+  const old = sel.value;
+  sel.innerHTML = "";
+  for (const [v, t] of pairs) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = t;
+    sel.appendChild(o);
+  }
+  if (pairs.some((x) => x[0] === old)) sel.value = old;
+}
+function fillSelects() {
+  const ns = state.nodes.map((n) => [n, n]);
+  fill($("delNode"), ns); fill($("eu"), ns); fill($("ev"), ns); fill($("src"), ns);
+  fill($("delEdge"), state.edges.map(([u, v, w]) => [u + "\x01" + v, `${u} — ${v}（${w}）`]));
+}
+async function loadTopology() {
+  const t = await api("/topology");
+  state.nodes = t.nodes || [];
+  state.edges = t.edges || [];
+  fillSelects();
+  state.src = $("src").value;
+  draw();
+}
+async function reloadAll() {
+  stopDemo();
+  state.path = []; state.pathEdges.clear();
+  await loadTopology();
+  await loadTable();
+  msg("");
+}
+
+/* ---------- 增删节点与链路 ---------- */
+async function addNode() {
+  const name = $("nodeName").value.trim();
+  if (!name) return msg("请输入节点名称");
+  try { await post("/node", { name }); $("nodeName").value = ""; await reloadAll(); } catch (e) { msg(e.message); }
+}
+async function removeNode() {
+  const name = $("delNode").value;
+  if (!name) return;
+  try { await api("/node/" + enc(name), { method: "DELETE" }); await reloadAll(); } catch (e) { msg(e.message); }
+}
+async function addEdge() {
+  const u = $("eu").value, v = $("ev").value, w = parseInt($("ew").value, 10) || 1;
+  if (u === v) return msg("两端不能是同一个节点");
+  try { await post("/edge", { u, v, weight: w }); await reloadAll(); } catch (e) { msg(e.message); }
+}
+async function removeEdge() {
+  const val = $("delEdge").value;
+  if (!val) return;
+  const [u, v] = val.split("\x01");
+  try { await api(`/edge?u=${enc(u)}&v=${enc(v)}`, { method: "DELETE" }); await reloadAll(); } catch (e) { msg(e.message); }
+}
+
+/* ---------- 路由表与最短路径 ---------- */
+async function loadTable() {
+  const src = $("src").value;
+  state.src = src;
+  const tb = $("tbody");
+  tb.innerHTML = "";
+  $("tableSrc").textContent = src ? "源：" + src : "";
+  if (!src) { draw(); return; }
+  try {
+    const t = await api("/table?src=" + enc(src));
+    for (const row of t.rows || []) {
+      const tr = document.createElement("tr");
+      for (const c of row) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); }
+      tr.onclick = () => showPath(row[0]);
+      tb.appendChild(tr);
+    }
+  } catch (e) { msg(e.message); }
+  draw();
+}
+function onSrcChange() {
+  stopDemo();
+  state.path = []; state.pathEdges.clear();
+  $("pathInfo").textContent = "点击表格某一行查看最短路径";
+  loadTable();
+}
+async function showPath(dst) {
+  if (demo.on) stopDemo();
+  try {
+    const r = await api(`/route?src=${enc(state.src)}&dst=${enc(dst)}`);
+    if (!r.reachable) {
+      state.path = []; state.pathEdges.clear();
+      $("pathInfo").textContent = r.message || "不可达";
+    } else {
+      state.path = r.path || [];
+      state.pathEdges = new Set();
+      for (let i = 0; i + 1 < state.path.length; i++) state.pathEdges.add(ekey(state.path[i], state.path[i + 1]));
+      $("pathInfo").textContent = state.path.join(" → ") + "（总代价 " + r.distance + "）";
+    }
+    draw();
+  } catch (e) { msg(e.message); }
+}
+
+/* ---------- Canvas 绘制 ---------- */
+function layout() {
+  const w = cv.width, h = cv.height, n = state.nodes.length;
+  const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.36, p = {};
+  state.nodes.forEach((name, i) => {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(n, 1);
+    p[name] = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
+  return p;
+}
+function seg(a, b, color, lw) {
+  ctx.strokeStyle = color; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+}
+function draw() {
+  cv.width = $("wrap").clientWidth;
+  cv.height = $("wrap").clientHeight;
+  const p = layout();
+  for (const [u, v, w] of state.edges) {
+    if (!p[u] || !p[v]) continue;
+    let color = "#42536f", lw = 1.5;
+    const key = ekey(u, v);
+    if (demo.on) {
+      if ((demo.rf === u && demo.rt === v) || (demo.rf === v && demo.rt === u)) { color = demo.imp ? "#34d399" : "#f59e0b"; lw = 4; }
+      else if (demo.tree.has(key)) { color = "#2f7d6b"; lw = 3; }
+    } else if (state.pathEdges.has(key)) { color = "#fbbf24"; lw = 4; }
+    seg(p[u], p[v], color, lw);
+    const dx = p[v].x - p[u].x, dy = p[v].y - p[u].y, len = Math.hypot(dx, dy) || 1;
+    ctx.fillStyle = "#7b8fb0"; ctx.font = "11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(w), (p[u].x + p[v].x) / 2 - dy / len * 11, (p[u].y + p[v].y) / 2 + dx / len * 11);
+  }
+  for (const name of state.nodes) {
+    const q = p[name];
+    let fillColor = "#1e3a5f", strokeColor = "#60a5fa";
+    if (demo.on) {
+      if (name === demo.cur) { fillColor = "#0284c7"; strokeColor = "#7dd3fc"; }
+      else if (name === demo.rt && demo.imp) { fillColor = "#b45309"; strokeColor = "#fbbf24"; }
+      else if (demo.confirmed.has(name)) { fillColor = "#065f46"; strokeColor = "#34d399"; }
+    } else if (state.path.includes(name)) { fillColor = "#b45309"; strokeColor = "#fbbf24"; }
+    else if (name === state.src) { fillColor = "#075985"; strokeColor = "#7dd3fc"; }
+    ctx.beginPath(); ctx.arc(q.x, q.y, 22, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = strokeColor; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(name, q.x, q.y);
+    if (demo.on) {
+      const d = demo.dist.has(name) ? demo.dist.get(name) : Infinity;
+      ctx.fillStyle = "#9fb3d1"; ctx.font = "11px sans-serif";
+      ctx.fillText(d === Infinity ? "∞" : String(d), q.x, q.y + 35);
+    }
+  }
+}
+/* ---------- Dijkstra 动态演示 ---------- */
+async function startDemo() {
+  const src = $("src").value;
+  if (!src) return msg("请先添加节点");
+  let data;
+  try { data = await api("/demo?src=" + enc(src)); } catch (e) { return msg(e.message); }
+  if (!data.ok || !data.steps || !data.steps.length) return msg(data.message || "无法演示");
+  stopDemo();
+  demo.on = true; demo.steps = data.steps; demo.src = src;
+  state.path = []; state.pathEdges.clear();
+  $("pathInfo").textContent = "演示中……点击「退出演示」返回";
+  $("btnDemo").style.display = "none";
+  $("btnStop").style.display = "";
+  stepDemo(-1);
+  demo.timer = setInterval(() => {
+    if (demo.idx >= demo.steps.length - 1) { clearInterval(demo.timer); demo.timer = null; return; }
+    stepDemo(demo.idx + 1);
+  }, 900);
+}
+function stepDemo(i) {
+  const d = new Map(), confirmed = new Set(), treeMap = new Map();
+  state.nodes.forEach((n) => d.set(n, Infinity));
+  if (demo.src) d.set(demo.src, 0);
+  let cur = null, rf = null, rt = null, imp = false;
+  for (let j = 0; j <= i; j++) {
+    const s = demo.steps[j];
+    if (s.type === "select") { confirmed.add(s.node); cur = s.node; rf = rt = null; imp = false; }
+    else if (s.type === "relax") {
+      cur = s.from; rf = s.from; rt = s.to; imp = !!s.improved;
+      if (s.improved) { d.set(s.to, s.after); treeMap.set(s.to, ekey(s.from, s.to)); }
+    } else { cur = rf = rt = null; imp = false; }
+  }
+  demo.dist = d; demo.confirmed = confirmed; demo.tree = new Set(treeMap.values());
+  demo.cur = cur; demo.rf = rf; demo.rt = rt; demo.imp = imp; demo.idx = i;
+  $("demoInfo").textContent = i < 0 ? `初始：dist[${demo.src}] = 0，其余为 ∞` : demo.steps[i].desc;
+  draw();
+}
+function stopDemo() {
+  if (demo.timer) { clearInterval(demo.timer); demo.timer = null; }
+  if (!demo.on) return;
+  demo.on = false; demo.steps = []; demo.idx = -1;
+  demo.dist = new Map(); demo.confirmed = new Set(); demo.tree = new Set();
+  demo.cur = demo.rf = demo.rt = null; demo.imp = false;
+  $("btnDemo").style.display = "";
+  $("btnStop").style.display = "none";
+  $("demoInfo").textContent = "选择源节点后可查看 Dijkstra 动态演示";
+  $("pathInfo").textContent = "点击表格某一行查看最短路径";
+  draw();
+}
+
+/* ---------- 启动 ---------- */
+async function init() {
+  try {
+    let t = await api("/topology");
+    if (!t.nodes || !t.nodes.length) {
+      await post("/sample", {});
+      t = await api("/topology");
+    }
+    state.nodes = t.nodes || [];
+    state.edges = t.edges || [];
+    fillSelects();
+    await loadTable();
+  } catch (e) { msg(e.message); }
+}
+window.onresize = draw;
+init();
+</script>
+</body>
+</html>
