@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CH">
+
+<head>
+    <meta charset="UTF-8">
+    <title>PrimRouter</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+        }
+
+        #left {
+            width: 220px;
+            padding: 12px;
+            border-right: 1px solid #ccc;
+        }
+
+        #stage {
+            flex: 1; 
+            position: relative;
+        }
+
+        #right {
+            width: 260px;
+            padding: 12px;
+            border-left: 1px solid #ccc;
+        }
+
+        #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+    </style>
+</head>
+
+<body>
+    <div id="left">
+        <h2>PrimRouter</h2>
+
+        <h5>添加节点</h5>
+        <input id="nodeName" placeholder="节点名，如 RT-1">
+        <button id="btnAddNode"> 添加节点 </button>
+
+        <h5>添加链路</h5>
+        <select id="eu"></select>
+        <select id="ev"></select>
+        <input id="edgeWeight" type="number" value="1">
+        <button id="btnAddEdge">添加链路</button>
+
+        <h5>删除节点</h5>
+        <select id="delNode"></select>
+        <button id="btnDelNode">删除节点</button>
+
+        <h5>删除链路</h5>
+        <select id="delEdge"></select>
+        <button id="btnDelEdge">删除链路</button>
+
+        <h6>Other</h6>
+        <button id="btnSample">载入示例拓扑</button>
+    </div>
+
+    <div id="stage">
+        <canvas id = "cv"></canvas>
+    </div>
+
+    <div id="right">
+        <h3>路由表</h3>
+        <select id="src"></select>
+        <table>
+            <thead>
+                <tr>
+                    <th>目的节点</th>
+                    <th>下一跳</th>
+                    <th>距离</th>
+                </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+        </table>
+
+         <div id="pathInfo"></div>
+    </div>
+
+
+
+    <!-- -------------------------------------------------------------------------------------------- -->
+
+    <script>
+        const state = { nodes: [], edges: [], path: [] };
+
+        // 更新拓扑
+        async function loadTopology() {
+            const res = await fetch("/api/topology");
+            const data = await res.json();
+            state.nodes = data.nodes;
+            state.edges = data.edges;
+            console.log(data);
+            // document.getElementById("stage").textContent = "节点：" + data.nodes.join("、");
+
+            const options = data.nodes.map(n => "<option>" + n + "</option>").join("");
+            document.getElementById("eu").innerHTML = options;
+            document.getElementById("ev").innerHTML = options;
+            document.getElementById("delNode").innerHTML = options;
+            const edgeOptions = data.edges.map(e => '<option value="' + e[0] + "|" + e[1] + '">' + e[0] + " <—> " + e[1] + "（权重：" + e[2] + "）</option>").join("");
+            document.getElementById("delEdge").innerHTML = edgeOptions;
+            document.getElementById("src").innerHTML = options;
+            await loadTable();
+            draw();
+        }
+
+        // 下面是加点按钮点击逻辑
+        document.getElementById("btnAddNode").onclick = async () => {
+            const name = document.getElementById("nodeName").value;
+            if (!name) {
+                alert("请输入节点名");
+                return;
+            }
+            const res = await fetch("/api/node", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name })
+            });
+            const ok = await res.json();
+            if(ok == false){
+                alert("添加失败！");
+            }
+            console.log("添加结果", ok);
+            await loadTopology();
+        }
+
+        // 链接按钮点击逻辑
+        document.getElementById("btnAddEdge").onclick = async () => {
+            const u = document.getElementById("eu").value;
+            const v = document.getElementById("ev").value;
+            const w = document.getElementById("edgeWeight").value;
+            const res = await fetch("/api/edge", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ u: u, v: v, weight: Number(w) })
+            })
+            const ok = await res.json();
+            if(ok == false){
+                alert("添加失败！");
+            }
+            console.log("添加结果", ok);
+            await loadTopology();
+        }
+
+        // 删除按钮
+        document.getElementById("btnDelNode").onclick = async () => {
+            const aim = document.getElementById("delNode").value;
+            const res = await fetch("/api/node/" + encodeURIComponent(aim), { method: "DELETE" });
+            const ok = await res.json();
+            if(ok == false){
+                alert("删除失败！");
+            }
+            console.log("删除结果", ok);
+            await loadTopology();
+        }
+        // 删边按钮
+        document.getElementById("btnDelEdge").onclick = async () => {
+            const pair = document.getElementById("delEdge").value.split("|");
+            const res = await fetch("/api/edge?u=" + encodeURIComponent(pair[0]) + "&v=" + encodeURIComponent(pair[1]), { method: "DELETE" });
+            const ok = await res.json();
+            if(ok == false){
+                alert("删除失败！");
+            }
+            console.log("删除结果", ok);
+            await loadTopology();
+        };
+
+        // 路由表
+        async function loadTable() {
+            const src = document.getElementById("src").value;
+            const tbody = document.getElementById("tbody");
+            tbody.innerHTML = "";
+            state.path = [];
+            if (!src) return;
+            const res = await fetch("/api/table?src=" + encodeURIComponent(src));
+            const rows = await res.json();
+            for (const row of rows) {
+                const tr = document.createElement("tr");
+                tr.onclick = () => showPath(row[0]);
+                for (const cell of row) {
+                    const td = document.createElement("td");
+                    td.textContent = cell;
+                    tr.appendChild(td);
+                }
+                tbody.appendChild(tr);
+            }
+        }
+
+        // 最短路径
+        async function showPath(dst) {
+            const src = document.getElementById("src").value;
+            const res = await fetch("/api/route?src=" + encodeURIComponent(src) + "&dst=" + encodeURIComponent(dst));
+            const r = await res.json();
+            const info = document.getElementById("pathInfo");
+            if (!r.reachable) {
+                info.textContent = "不可达";
+            } else {
+                info.textContent = r.path.join(" → ") + "（总距离 " + r.distance + "）";
+            }
+            state.path = r.reachable ? r.path : [];
+            draw();
+        }
+        
+        function inPath(u, v) {
+            for (let i = 0; i + 1 < state.path.length; i++) {
+                if ((state.path[i] === u && state.path[i + 1] === v) || (state.path[i] === v && state.path[i + 1] === u)) return true;
+            }
+            return false;
+        }
+
+        // canvas显示
+        function draw() {
+            const cv = document.getElementById("cv");
+            const ctx = cv.getContext("2d");
+            cv.width = cv.clientWidth;
+            cv.height = cv.clientHeight;
+            ctx.clearRect(0, 0, cv.width, cv.height);
+
+            const n = state.nodes.length;
+            const cx = cv.width / 2, cy = cv.height / 2;
+            const r = Math.min(cv.width, cv.height) / 3;
+            const pos = {};
+            state.nodes.forEach((name, i) => {
+                const a = -Math.PI/2 + i*2*Math.PI / Math.max(n, 1);
+                pos[name] = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+            });
+
+             for (const e of state.edges) {
+                const a = pos[e[0]], b = pos[e[1]];
+                if (!a || !b) continue;
+                const hot = inPath(e[0], e[1]);
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.strokeStyle = hot ? "#f59e0b" : "#aaa";
+                ctx.lineWidth = hot ? 4 : 1.5;
+                ctx.stroke();
+                ctx.fillStyle = "#666";
+                ctx.font = "20px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(e[2], (a.x + b.x) / 2, (a.y + b.y) / 2);
+            }
+
+            for (const name of state.nodes) {
+                const p = pos[name];
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
+                ctx.fillStyle = "#333";
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#888";
+                ctx.stroke();
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 20px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(name, p.x, p.y);
+            }
+        }
+
+        document.getElementById("src").onchange = loadTable;
+
+        document.getElementById("btnSample").onclick = async () => {
+            await fetch("/api/sample", { method: "POST" });
+            await loadTopology();
+        };
+
+        loadTopology();
+    </script>
+</body>
+
+</html>

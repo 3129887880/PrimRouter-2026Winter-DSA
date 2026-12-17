@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-PrimRouterApplication<com.guanfu-PrimRouter>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.guanfu.primrouter.PrimRouterApplication",
+            "projectName": "com.guanfu-PrimRouter",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        },
+        {
+            "type": "java",
+            "name": "Spring Boot-PrimRouterApplication<com.xjg-PrimRouter>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.guanfu.primrouter.PrimRouterApplication",
+            "projectName": "com.xjg-PrimRouter",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}
