@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrimRouter · 路由器 PRIM 路由协议仿真系统</title>
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">PR</div>
+      <div>
+        <h1>PrimRouter <span class="tag">数据结构与算法课程设计</span></h1>
+        <p>基于 Dijkstra 算法的路由器 PRIM 路由协议设计与实现</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="tab-topo">网络拓扑与路由</button>
+      <button class="tab" data-tab="tab-bench">性能评估</button>
+    </nav>
+    <div class="top-status"><span class="dot"></span>后端服务运行中</div>
+  </header>
+
+  <main>
+    <!-- ==================== 页签一：网络拓扑与路由 ==================== -->
+    <section id="tab-topo" class="tab-panel active">
+      <aside class="sidebar">
+        <div class="card">
+          <h2>路由器</h2>
+          <label class="field-label" for="nodeName">添加路由器</label>
+          <div class="row">
+            <input id="nodeName" type="text" placeholder="名称，如 R9" maxlength="24">
+            <button class="btn primary" id="btnAddNode">添加</button>
+          </div>
+          <label class="field-label" for="delNode">删除路由器</label>
+          <div class="row">
+            <select id="delNode"></select>
+            <button class="btn danger" id="btnDelNode">删除</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>链路</h2>
+          <label class="field-label">添加链路</label>
+          <div class="row">
+            <select id="edgeU"></select>
+            <span class="dash">—</span>
+            <select id="edgeV"></select>
+            <input id="edgeW" type="number" min="1" placeholder="权重" value="1">
+          </div>
+          <button class="btn primary block" id="btnAddEdge">添加链路</button>
+
+          <label class="field-label" for="edgeSel">已有链路</label>
+          <div class="row">
+            <select id="edgeSel"></select>
+          </div>
+          <div class="row">
+            <input id="newW" type="number" min="1" placeholder="新权重">
+            <button class="btn" id="btnUpdateEdge">改权重</button>
+            <button class="btn danger" id="btnDelEdge">删除</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>拓扑生成</h2>
+          <div class="row">
+            <button class="btn" id="btnSample">载入示例</button>
+            <button class="btn" id="btnReset">清空</button>
+          </div>
+          <label class="field-label">随机拓扑</label>
+          <div class="row three">
+            <input id="randN" type="number" min="2" max="60" value="10" title="节点数">
+            <input id="randD" type="number" step="0.05" min="0.05" max="1" value="0.35" title="连接密度">
+            <input id="randW" type="number" min="1" value="20" title="最大权重">
+          </div>
+          <div class="hint">依次为：节点数 / 连接密度 / 最大权重</div>
+          <button class="btn primary block" id="btnRandom">生成随机拓扑</button>
+        </div>
+
+        <div class="card hint-card">
+          <h2>操作提示</h2>
+          <p>点击图中的路由器可把它设为源节点，右侧立即显示它的 PRIM 路由表。</p>
+          <p>点击路由表的某一行，可查看源节点到该目的节点的完整最短路径。</p>
+          <p>每次增删改后，后端会对所有活跃节点重跑 Dijkstra，实时替换全部路由表。</p>
+        </div>
+      </aside>
+
+      <div class="stage">
+        <div class="card graph-card">
+          <div class="graph-head">
+            <h2>网络拓扑</h2>
+            <div class="graph-actions">
+              <span class="graph-hint">单击节点 = 选择源节点 · 可拖拽节点 · 滚轮缩放</span>
+              <button class="btn small" id="btnDemo" title="演示当前源节点的 Dijkstra 选点与松弛过程">▶ Dijkstra 动态演示</button>
+            </div>
+          </div>
+          <div id="network"></div>
+        </div>
+
+        <div class="card route-card" id="routeCard">
+          <div class="route-controls">
+            <h2>最短路径查询</h2>
+            <select id="srcSel" title="源节点"></select>
+            <span class="dash">→</span>
+            <select id="dstSel" title="目的节点"></select>
+            <button class="btn primary" id="btnRoute">查询</button>
+            <button class="btn ghost" id="btnClearRoute">清除高亮</button>
+          </div>
+          <div id="routeResult" class="route-result muted">选择源节点与目的节点后点击“查询”，将展示 Dijkstra 最短路径并在图中高亮</div>
+        </div>
+
+        <div class="card demo-panel hidden" id="demoPanel">
+          <div class="demo-top">
+            <span class="demo-title">Dijkstra 动态演示</span>
+            <span class="demo-badge" id="demoSrcBadge">源：—</span>
+            <span class="demo-progress" id="demoProgress">0 / 0</span>
+          </div>
+          <div class="demo-controls">
+            <button class="btn small" id="btnDemoPrev">◀ 上一步</button>
+            <button class="btn primary small" id="btnDemoPlay">▶ 播放</button>
+            <button class="btn small" id="btnDemoNext">下一步 ▶</button>
+            <select id="demoSpeed" class="demo-speed" title="播放速度">
+              <option value="2000">慢速</option>
+              <option value="1200" selected>中速</option>
+              <option value="600">快速</option>
+            </select>
+            <button class="btn ghost small" id="btnDemoExit">退出演示</button>
+            <span class="demo-tip">浅绿边 = 当前最短路径树 · 点击任意节点 = 以它为源重新演示</span>
+          </div>
+          <div class="demo-desc" id="demoDesc">…</div>
+        </div>
+      </div>
+
+      <aside class="rightbar">
+        <div class="card table-card">
+          <div class="card-head">
+            <div>
+              <h2>PRIM 路由表</h2>
+              <p class="sub" id="tableSrc">源节点：未选择</p>
+            </div>
+            <span class="badge" id="tableCount">0 条</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>目的节点</th><th>下一跳</th><th>距离</th></tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div class="stat-line" id="statLine">—</div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ==================== 页签二：性能评估 ==================== -->
+    <section id="tab-bench" class="tab-panel">
+      <div class="card bench-form">
+        <h2>性能评估参数</h2>
+        <label class="field-label" for="benchSizes">节点规模（多组用逗号分隔，2 ~ 250）</label>
+        <input id="benchSizes" type="text" value="10,20,40,60,100">
+        <label class="field-label" for="benchDensity">连接密度（0.02 ~ 0.5）</label>
+        <input id="benchDensity" type="number" step="0.05" min="0.02" max="0.5" value="0.3">
+        <label class="field-label" for="benchMaxW">最大权重</label>
+        <input id="benchMaxW" type="number" min="1" value="100">
+        <label class="field-label" for="benchTrials">重复次数</label>
+        <input id="benchTrials" type="number" min="1" max="10" value="3">
+        <label class="field-label" for="benchDist">权重分布</label>
+        <select id="benchDist">
+          <option value="uniform">均匀分布（1 ~ 最大权重）</option>
+          <option value="skewed">偏态分布（多数小权重 + 少量大权重）</option>
+        </select>
+        <button class="btn primary block" id="btnBench">开始评估</button>
+        <p class="hint">
+          评估内容：拓扑变化后“对全部活跃节点重算路由表”的平均耗时，并自动做逐跳转发校验与逐边最优性校验。
+          数组版 Dijkstra 单源 O(n²)，全量刷新 O(n³)。
+        </p>
+      </div>
+
+      <div class="card bench-result">
+        <h2>评估结果</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>节点数</th><th>边数</th><th>平均全量刷新耗时 (ms)</th><th>正确性校验</th></tr>
+            </thead>
+            <tbody id="benchBody">
+              <tr><td colspan="4" class="muted center">尚未运行评估</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="benchBars" class="bars"></div>
+        <div class="stat-line" id="benchNote">—</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="vendor/vis-network.min.js"></script>
+  <script src="app.js?v=4"></script>
+</body>
+</html>
